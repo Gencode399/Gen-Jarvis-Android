@@ -1,0 +1,10 @@
+.gradle/
+**/build/
+**/target/
+local.properties
+*.iml
+.idea/
+dist/
+site/*.apk
+tv/src/main/jniLibs/**/*.a
+.DS_Store

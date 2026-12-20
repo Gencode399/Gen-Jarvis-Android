@@ -1,0 +1,11 @@
+[package]
+name = "gentv-core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "gentv_core"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]

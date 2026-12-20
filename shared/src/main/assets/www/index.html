@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090a0c">
+  <title>Gen Jarvis</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Gen Jarvis ana ekran"><span class="brand-mark">G</span><span>GEN <b>JARVIS</b><small>KİŞİSEL YEREL ASİSTAN</small></span></a>
+      <div class="top-meta"><span class="live-dot" id="liveDot"></span><span id="connectionLabel">Bağlantı bekleniyor</span><button class="quiet" id="permissionButton">İzinler</button><button class="quiet" id="settingsButton">Eğitmen paneli</button></div>
+    </header>
+
+    <main>
+      <section id="pairCard" class="pair-card hidden" aria-live="polite">
+        <div><p class="eyebrow">GÜVENLİ EŞLEŞTİRME</p><h1>Bu cihazı Jarvis'e bağla</h1><p>Telefon ekranındaki tek kullanımlık PIN'i gir. Token yalnızca bu tarayıcıda saklanır.</p></div>
+        <form id="pairForm"><label for="pairPin">Telefon PIN'i</label><div class="pair-row"><input id="pairPin" autocomplete="one-time-code" inputmode="numeric" maxlength="6" placeholder="000000" required><button class="gold-button" type="submit">Eşleştir</button></div><div id="pairError" class="error" role="status"></div></form>
+      </section>
+
+      <section id="panel" class="dashboard hidden">
+        <aside class="history-panel glass">
+          <div class="section-head"><div><p class="eyebrow">OTURUM</p><h2>Komut geçmişi</h2></div><button id="clearHistory" class="icon-button" aria-label="Geçmişi temizle">×</button></div>
+          <ol id="history" class="history-list"><li class="empty">Henüz komut yok.</li></ol>
+          <div class="side-links"><button data-view="notes">Notlar</button><button data-view="reminders">Hatırlatıcılar</button><button data-view="teach">Öğret</button></div>
+        </aside>
+
+        <section class="center-panel">
+          <div class="state-line"><span class="state-led" id="stateLed"></span><span id="stateLabel">BEKLEMEDE</span><span class="state-divider"></span><span id="clock">--:--</span></div>
+          <div class="orb-stage" id="orbStage" data-state="idle" aria-label="Asistan durumu">
+            <div class="orb-grid"></div><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div>
+            <div class="orb-core"><div class="orb-shine"></div><span>G</span></div>
+            <div class="tick-ring" aria-hidden="true"></div>
+            <div class="sound-bars" id="soundBars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+          <p class="greeting" id="greeting">Sistem hazır, sahip.</p>
+          <p class="answer" id="answer">Komutunu yazabilir ya da telefonda mikrofonu kullanabilirsin.</p>
+          <div class="composer glass">
+            <button id="micButton" class="mic-button" title="Telefonda sesli komut" aria-label="Sesli komut" disabled>◉</button>
+            <input id="commandInput" type="text" autocomplete="off" placeholder="Jarvis'e komut ver…" aria-label="Komut">
+            <button id="sendButton" class="send-button" aria-label="Gönder">↑</button>
+          </div>
+          <p class="composer-note">Yerel ağ üzerinde çalışır <span>•</span> Özel komutlar için <kbd>yardım</kbd></p>
+        </section>
+
+        <aside class="status-panel glass">
+          <div class="section-head"><div><p class="eyebrow">TELEFON</p><h2>Sistem durumu</h2></div><span class="shield">⌑</span></div>
+          <div class="device-name" id="deviceName">Jarvis bağlantısı</div>
+          <div class="local-pin hidden" id="localPinBox"><span>BU TELEFONUN EŞLEŞTİRME PIN'İ</span><b id="localPin">••••••</b><small id="pinExpiry">Yalnızca bu cihazda görünür</small></div>
+          <div class="status-list">
+            <div class="status-row"><span class="status-icon">◉</span><span>Ağ</span><b id="networkValue">—</b></div>
+            <div class="status-row"><span class="status-icon">⌖</span><span>Telefon IP</span><b id="ipValue">—</b></div>
+            <div class="status-row"><span class="status-icon">▰</span><span>Pil</span><b id="batteryValue">—</b></div>
+            <div class="status-row"><span class="status-icon">⌂</span><span>Yerel sunucu</span><b id="serverValue">—</b></div>
+            <div class="status-row"><span class="status-icon">▤</span><span>Not / hatırlatıcı</span><b id="dataValue">—</b></div>
+          </div>
+          <div class="device-list"><div class="list-title">EŞLEŞMİŞ CİHAZLAR</div><div id="devicesValue" class="muted">—</div></div>
+          <div class="privacy-note"><span>◆</span><p>Notların ve eğitim verilerin telefonunda kalır. Bu arayüz harici API çağrısı yapmaz.</p></div>
+        </aside>
+      </section>
+
+      <section id="detailView" class="detail-view glass hidden" aria-live="polite">
+        <div class="section-head"><div><p class="eyebrow" id="detailEyebrow">JARVIS</p><h2 id="detailTitle">Panel</h2></div><button class="quiet" id="backButton">← Ana ekrana dön</button></div>
+        <div id="detailContent"></div>
+      </section>
+    </main>
+    <footer><span>GEN JARVIS <i>LOCAL</i></span><span id="footerAddress">HTTP · 8787</span></footer>
+  </div>
+  <script src="/app.js" defer></script>
+</body>
+</html>
