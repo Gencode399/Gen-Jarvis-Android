@@ -17,9 +17,11 @@ LOG_FILE="$ROOT/dist/wear-emulator-prelaunch.log"
 # even when the action times out before its app-level script runs.
 emulator_bin="$ANDROID_HOME/emulator/emulator"
 real_bin="$ANDROID_HOME/emulator/emulator.genjarvis-real"
+launch_log="$ROOT/dist/wear-emulator-launch.log"
 mv "$emulator_bin" "$real_bin"
-cat > "$emulator_bin" <<'WRAPPER'
+cat > "$emulator_bin" <<WRAPPER
 #!/usr/bin/env bash
-exec "$ANDROID_HOME/emulator/emulator.genjarvis-real" "$@" >> "$GITHUB_WORKSPACE/dist/wear-emulator-launch.log" 2>&1
+exec "$real_bin" "\$@" >> "$launch_log" 2>&1
 WRAPPER
 chmod +x "$emulator_bin"
+printf 'Wrapped emulator binary; launch log: %s\n' "$launch_log" >> "$LOG_FILE"

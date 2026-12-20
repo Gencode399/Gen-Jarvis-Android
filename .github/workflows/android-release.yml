@@ -154,11 +154,11 @@ jobs:
             cp "$log" dist/wear-guest-logcat.txt
             reason="$(grep -nE 'F DEBUG|F libc|FATAL EXCEPTION|AndroidRuntime|Abort message|backtrace:|signal [0-9]+' "$log" | tail -n 8 | tr '\r\n' ' ' | cut -c1-900)"
             reason="${reason:-Guest logcat had no matching fatal/crash records.}"
-          elif [[ -s dist/wear-emulator-launch.log ]]; then
+          elif [[ -e dist/wear-emulator-launch.log ]]; then
             reason="$(grep -iE 'error|failed|unknown option|fatal|panic|unsupported' dist/wear-emulator-launch.log | tail -n 8 | tr '\r\n' ' ' | cut -c1-900)"
-            reason="${reason:-Emulator launch output captured; inspect the attached wear-emulator-launch.log.}"
+            reason="${reason:-Emulator launcher ran but produced no diagnostic output.}"
           elif [[ -s dist/wear-emulator-prelaunch.log ]]; then
-            reason="Wear pre-launch hook completed; no guest or emulator log was produced before timeout."
+            reason="Wear pre-launch hook completed, but the emulator wrapper did not create its output log."
           else
             reason="Wear emulator setup failed before the pre-launch hook ran."
           fi
