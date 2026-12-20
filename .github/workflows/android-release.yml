@@ -20,17 +20,25 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout active branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
           cache: gradle
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Locate the runner's preinstalled Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK_ROOT/cmdline-tools" || { echo "Android command-line tools not found at $SDK_ROOT" >&2; exit 2; }
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          test -n "$SDKMANAGER" || { echo "sdkmanager not found" >&2; exit 2; }
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
 
       - name: Install Android API 35, NDK, and CMake
         run: |
@@ -64,7 +72,7 @@ jobs:
         run: scripts/build-apks.sh
 
       - name: Start emulator and smoke-test phone APIs
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: 35
           target: default
@@ -74,7 +82,7 @@ jobs:
           script: scripts/smoke-test-emulator.sh
 
       - name: Start Wear OS emulator and verify watch launch
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
           api-level: 35
           target: android-wear
@@ -88,7 +96,7 @@ jobs:
             adb shell pidof com.genjarvis.watch
 
       - name: Save APK artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: genjarvis-debug-apks
           path: |
