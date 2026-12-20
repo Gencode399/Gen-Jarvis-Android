@@ -68,6 +68,8 @@ class ProjectContractTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/android-release.yml").read_text()
         self.assertIn("id: phone_smoke", workflow)
         self.assertIn("script: bash scripts/smoke-test-emulator.sh", workflow)
+        self.assertIn("pre-emulator-launch-script: bash scripts/prelaunch-phone-emulator.sh", workflow)
+        self.assertIn("Enable KVM for Android emulators", workflow)
         self.assertIn("id: wear_smoke", workflow)
         self.assertIn("Require both emulator smoke tests to pass", workflow)
         self.assertIn("if: always()", workflow)
