@@ -107,7 +107,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
           pre-emulator-launch-script: bash scripts/prelaunch-phone-emulator.sh
           disable-animations: true
-          script: bash scripts/smoke-test-emulator.sh
+          script: bash -x scripts/smoke-test-emulator.sh
 
       - name: Start Wear OS emulator and verify watch launch
         id: wear_smoke
@@ -132,8 +132,11 @@ jobs:
           mkdir -p dist
           log=dist/phone-smoke.log
           if [[ -s "$log" ]]; then
-            reason="$(grep -E 'RuntimeError:|AssertionError:|adb:|INSTALL_FAILED|FATAL EXCEPTION|AndroidRuntime|Local HTTP service' "$log" | tail -n 4 | tr '\r\n' ' ' | cut -c1-900)"
-            reason="${reason:-Phone emulator script failed; inspect the attached phone-smoke.log.}"
+            reason="$(grep -Ei 'RuntimeError:|AssertionError:|adb:|INSTALL_FAILED|FATAL EXCEPTION|AndroidRuntime|Local HTTP service|command not found|No such file|error:|failed' "$log" | tail -n 6 | tr '\r\n' ' ' | cut -c1-900)"
+            if [[ -z "$reason" ]]; then
+              reason="$(tail -n 10 "$log" | tr '\r\n' ' ' | cut -c1-900)"
+            fi
+            reason="${reason:-Phone emulator script exited without diagnostic output.}"
           elif [[ -s dist/phone-emulator-prelaunch.log ]]; then
             reason="Pre-launch completed but the emulator action failed before the phone smoke script ran."
           else
