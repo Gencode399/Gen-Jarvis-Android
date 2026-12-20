@@ -117,12 +117,46 @@ jobs:
           profile: wearos_large_round
           emulator-boot-timeout: 900
           disable-linux-hw-accel: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none -show-kernel -logcat-output /tmp/genjarvis-wear-guest-logcat.txt
           pre-emulator-launch-script: |
             "$ANDROID_HOME/platform-tools/adb" start-server
             test -s "$HOME/.android/adbkey.pub"
           disable-animations: true
           script: bash scripts/smoke-test-wear.sh
+
+      - name: Summarize failed phone emulator smoke
+        if: steps.phone_smoke.outcome != 'success'
+        run: |
+          mkdir -p dist
+          log=dist/phone-smoke.log
+          if [[ -s "$log" ]]; then
+            reason="$(grep -E 'RuntimeError:|AssertionError:|adb:|INSTALL_FAILED|FATAL EXCEPTION|AndroidRuntime|Local HTTP service' "$log" | tail -n 4 | tr '\r\n' ' ' | cut -c1-900)"
+            reason="${reason:-Phone emulator script failed; inspect the attached phone-smoke.log.}"
+          else
+            reason="Phone emulator smoke log was not created."
+          fi
+          printf '%s\n' "$reason" > dist/phone-smoke-summary.txt
+          reason="${reason//'%'/'%25'}"
+          reason="${reason//$'\r'/'%0D'}"
+          reason="${reason//$'\n'/'%0A'}"
+          printf '::error title=Phone emulator diagnostic::%s\n' "$reason"
+
+      - name: Summarize failed Wear OS emulator boot
+        if: steps.wear_smoke.outcome != 'success'
+        run: |
+          mkdir -p dist
+          log=/tmp/genjarvis-wear-guest-logcat.txt
+          if [[ -s "$log" ]]; then
+            cp "$log" dist/wear-guest-logcat.txt
+            reason="$(grep -nE 'F DEBUG|F libc|FATAL EXCEPTION|AndroidRuntime|Abort message|backtrace:|signal [0-9]+' "$log" | tail -n 8 | tr '\r\n' ' ' | cut -c1-900)"
+            reason="${reason:-Guest logcat had no matching fatal/crash records.}"
+          else
+            reason="Guest logcat was not created; emulator boot timed out before an app smoke script could run."
+          fi
+          reason="${reason//'%'/'%25'}"
+          reason="${reason//$'\r'/'%0D'}"
+          reason="${reason//$'\n'/'%0A'}"
+          printf '::error title=Wear OS emulator diagnostic::%s\n' "$reason"
 
       - name: Require both emulator smoke tests to pass
         if: always()
@@ -152,7 +186,9 @@ jobs:
           name: genjarvis-emulator-diagnostics
           path: |
             dist/phone-smoke.log
+            dist/phone-smoke-summary.txt
             dist/wear-smoke.log
+            dist/wear-guest-logcat.txt
             dist/emulator-results.txt
           if-no-files-found: warn
           retention-days: 7
