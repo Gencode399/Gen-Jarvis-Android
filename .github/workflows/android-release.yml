@@ -105,7 +105,6 @@ jobs:
           disable-linux-hw-accel: false
           working-directory: ${{ github.workspace }}
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
-          pre-emulator-launch-script: bash scripts/prelaunch-phone-emulator.sh
           disable-animations: true
           script: bash -x scripts/smoke-test-emulator.sh
 
@@ -137,10 +136,8 @@ jobs:
               reason="$(tail -n 10 "$log" | tr '\r\n' ' ' | cut -c1-900)"
             fi
             reason="${reason:-Phone emulator script exited without diagnostic output.}"
-          elif [[ -s dist/phone-emulator-prelaunch.log ]]; then
-            reason="Pre-launch completed but the emulator action failed before the phone smoke script ran."
           else
-            reason="Phone emulator setup failed before the pre-launch hook ran."
+            reason="Phone emulator action failed before the smoke script created its log."
           fi
           printf '%s\n' "$reason" > dist/phone-smoke-summary.txt
           reason="${reason//'%'/'%25'}"
@@ -199,7 +196,6 @@ jobs:
           path: |
             dist/phone-smoke.log
             dist/phone-smoke-summary.txt
-            dist/phone-emulator-prelaunch.log
             dist/wear-smoke.log
             dist/wear-guest-logcat.txt
             dist/wear-emulator-launch.log
