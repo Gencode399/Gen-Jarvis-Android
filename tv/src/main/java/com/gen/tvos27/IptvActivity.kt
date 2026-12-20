@@ -45,7 +45,7 @@ class IptvActivity : Activity() {
             recorderMessage = message
             if (!isFinishing && !isDestroyed) {
                 playerRecordStatus?.text = message
-                playerRecordButton?.text = if (recorder.isBusy) "Kaydı durdur" else "Kaydı başlat"
+                playerRecordButton?.text = if (inProgress) "Kaydı durdur" else "Kaydı başlat"
                 recordingPageStatus?.text = message
                 if (page == Page.RECORDINGS && !inProgress) renderPage()
             }

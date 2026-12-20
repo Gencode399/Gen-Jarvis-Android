@@ -61,6 +61,8 @@ class IptvTvInputService : TvInputService() {
             runCatching { mediaPlayer?.setVolume(normalized, normalized) }
         }
 
+        override fun onSetCaptionEnabled(enabled: Boolean) = Unit
+
         override fun onRelease() {
             released = true
             generation++
