@@ -90,6 +90,11 @@ def write_ws_text(sock, text):
     sock.sendall(header)
 
 
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
 def websocket_smoke(token):
     ws = socket.create_connection((HOST, FORWARDED_PORT), timeout=8)
     ws.settimeout(8)
@@ -136,6 +141,7 @@ def main():
         try:
             status, body, content_type = request("GET", "/health")
             if status == 200 and json.loads(body).get("ok") is True:
+                print("HTTP health check passed.", flush=True)
                 break
             last_error = f"health returned HTTP {status}"
         except Exception as exc:  # Android service may still be starting.
@@ -145,36 +151,49 @@ def main():
         raise RuntimeError(f"Local HTTP service did not become ready: {last_error}")
 
     status, html, content_type = request("GET", "/")
-    assert status == 200 and "text/html" in content_type and b"GEN JARVIS" in html
+    # The brand is split by markup (<b>) in the actual panel; check both visible text fragments.
+    require(
+        status == 200 and "text/html" in content_type and b"GEN " in html and b"JARVIS" in html,
+        f"Home panel was not served as expected: HTTP {status}, content-type={content_type!r}",
+    )
     status, body, _ = request("GET", "/api/status")
-    assert status == 401, "Status endpoint must reject an unpaired client"
+    require(status == 401, f"Unpaired status endpoint should return HTTP 401, received {status}")
 
     pin = read_pairing_pin()
     status, body, _ = request("POST", "/api/pair", {"pin": pin, "device": "Arena emulator smoke"})
     paired = json.loads(body)
-    assert status == 200 and paired.get("ok") is True
+    require(status == 200 and paired.get("ok") is True, f"PIN pairing failed: HTTP {status}, {body!r}")
     token = paired["token"]
+    print("Panel and PIN pairing checks passed.", flush=True)
 
     status, body, _ = request("GET", "/api/status", token=token)
     state = json.loads(body)
-    assert status == 200 and state.get("server", {}).get("running") is True
+    require(status == 200 and state.get("server", {}).get("running") is True,
+            f"Paired status check failed: HTTP {status}, {body!r}")
 
     ws = websocket_smoke(token)
     status, body, _ = request("POST", "/api/remote/motion", {"x": 0.25, "y": -0.5}, token)
-    assert status == 200 and json.loads(body).get("ok") is True
+    require(status == 200 and json.loads(body).get("ok") is True,
+            f"Motion request failed: HTTP {status}, {body!r}")
     opcode, payload = read_ws_frame(ws)
     motion = json.loads(payload)
-    assert opcode == 1 and motion.get("type") == "motion" and motion["motion"]["x"] == 0.25
+    require(opcode == 1 and motion.get("type") == "motion" and motion["motion"]["x"] == 0.25,
+            f"WebSocket motion broadcast was incorrect: opcode={opcode}, payload={payload!r}")
     ws.close()
+    print("WebSocket ping/pong and motion broadcast checks passed.", flush=True)
 
     status, body, _ = request("POST", "/api/command", {"text": "not al arena smoke"}, token)
-    assert status == 200 and json.loads(body).get("ok") is True
+    require(status == 200 and json.loads(body).get("ok") is True,
+            f"Offline note command failed: HTTP {status}, {body!r}")
     status, body, _ = request("GET", "/api/notes", token=token)
     notes = json.loads(body).get("notes", [])
-    assert status == 200 and any(note.get("text") == "arena smoke" for note in notes)
+    require(status == 200 and any(note.get("text") == "arena smoke" for note in notes),
+            f"Note was not persisted locally: HTTP {status}, {body!r}")
 
-    request("POST", "/api/unpair", {}, token)
-    print("Emulator smoke passed: app launch, HTTP, PIN pairing, status, notes, WebSocket ping/pong and motion broadcast.")
+    status, body, _ = request("POST", "/api/unpair", {}, token)
+    require(status == 200 and json.loads(body).get("ok") is True,
+            f"Smoke pairing token could not be revoked: HTTP {status}, {body!r}")
+    print("Emulator smoke passed: app launch, HTTP, PIN pairing, status, notes, WebSocket ping/pong and motion broadcast.", flush=True)
 
 
 if __name__ == "__main__":

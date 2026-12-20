@@ -59,7 +59,7 @@ jobs:
           targets: aarch64-linux-android
 
       - name: Set up Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6.5.0
         with:
           gradle-version: '8.9'
 
@@ -102,9 +102,10 @@ jobs:
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
-          api-level: 35
-          target: android-wear
+          api-level: 34
+          target: android-wear-signed
           arch: x86_64
+          profile: wearos_small_round
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
@@ -114,22 +115,34 @@ jobs:
             adb shell am start -W -n com.genjarvis.watch/.WatchActivity
             adb shell pidof com.genjarvis.watch
 
-      - name: Publish built APKs as a GitHub Release
+      - name: Require both emulator smoke tests to pass
+        if: always()
         env:
-          GH_TOKEN: ${{ github.token }}
           PHONE_SMOKE: ${{ steps.phone_smoke.outcome }}
           WEAR_SMOKE: ${{ steps.wear_smoke.outcome }}
         run: |
+          failed=0
+          for result in "phone:${PHONE_SMOKE}" "wear-os:${WEAR_SMOKE}"; do
+            name="${result%%:*}"
+            outcome="${result#*:}"
+            if [[ "$outcome" != success ]]; then
+              echo "Required $name emulator check did not pass (outcome=$outcome). No GitHub Release will be published." >&2
+              failed=1
+            else
+              echo "Required $name emulator check passed."
+            fi
+          done
+          exit "$failed"
+
+      - name: Publish built APKs as a GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
           TAG="genjarvis-${GITHUB_SHA:0:7}-${GITHUB_RUN_ID}"
-          cat > dist/RELEASE_NOTES.md <<NOTES
+          cat > dist/RELEASE_NOTES.md <<'NOTES'
           Gen Jarvis debug APK matrix built from the active Arena branch.
 
-          This release contains four debug-signed APKs and SHA-256 checksums. Debug builds are for sideload testing, not production distribution.
-
-          Source and Rust tests: passed.
-          Phone emulator HTTP/WebSocket smoke result: ${PHONE_SMOKE}.
-          Wear OS emulator launch result: ${WEAR_SMOKE}.
-          If an emulator result is failure, it indicates the GitHub emulator startup/smoke test did not complete; treat that device APK as unverified and consult the Actions run logs before installation.
+          This release contains four debug-signed APKs and SHA-256 checksums. Source/Rust tests, the phone HTTP/WebSocket smoke checks, and the Wear OS emulator launch check all passed before publication. Debug builds are for sideload testing, not production distribution.
           NOTES
           gh release create "$TAG" \
             dist/gen-jarvis-debug.apk \

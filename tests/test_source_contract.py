@@ -64,6 +64,24 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn("hey jarvis", site.lower())
         self.assertIn("henüz", site.lower())
 
+    def test_release_is_gated_on_both_emulator_smoke_results(self):
+        workflow = (ROOT / ".github/workflows/android-release.yml").read_text()
+        self.assertIn("id: phone_smoke", workflow)
+        self.assertIn("id: wear_smoke", workflow)
+        self.assertIn("Require both emulator smoke tests to pass", workflow)
+        self.assertIn("if: always()", workflow)
+        self.assertIn('outcome="${result#*:}"', workflow)
+        self.assertIn('[[ "$outcome" != success ]]', workflow)
+        self.assertIn("target: android-wear-signed", workflow)
+        self.assertIn("profile: wearos_small_round", workflow)
+
+    def test_phone_smoke_checks_panel_markup_without_assuming_flat_html(self):
+        smoke = (ROOT / "scripts/smoke-test-emulator.py").read_text()
+        self.assertIn('b"GEN " in html and b"JARVIS" in html', smoke)
+        self.assertIn('"/api/pair"', smoke)
+        self.assertIn('"/api/remote/motion"', smoke)
+        self.assertIn("websocket_smoke(token)", smoke)
+
     def test_rust_ffi_and_jni_sources_exist(self):
         rust = ROOT / "native/gentv-core/src/lib.rs"
         cpp = ROOT / "tv/src/main/cpp/native_core.cpp"
