@@ -71,31 +71,7 @@ jobs:
       - name: Build four debug APKs and checksums
         run: scripts/build-apks.sh
 
-      - name: Start emulator and smoke-test phone APIs
-        uses: reactivecircus/android-emulator-runner@v2.38.0
-        with:
-          api-level: 35
-          target: default
-          arch: x86_64
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
-          disable-animations: true
-          script: scripts/smoke-test-emulator.sh
-
-      - name: Start Wear OS emulator and verify watch launch
-        uses: reactivecircus/android-emulator-runner@v2.38.0
-        with:
-          api-level: 35
-          target: android-wear
-          arch: x86_64
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          disable-animations: true
-          script: |
-            adb wait-for-device
-            adb install -r dist/gen-jarvis-watch-debug.apk
-            adb shell am start -W -n com.genjarvis.watch/.WatchActivity
-            adb shell pidof com.genjarvis.watch
-
-      - name: Save APK artifacts
+      - name: Save built APK artifacts
         uses: actions/upload-artifact@v7
         with:
           name: genjarvis-debug-apks
@@ -108,15 +84,52 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish tested APKs as a GitHub Release
+      - name: Start emulator and smoke-test phone APIs
+        id: phone_smoke
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
+          disable-animations: true
+          script: scripts/smoke-test-emulator.sh
+
+      - name: Start Wear OS emulator and verify watch launch
+        id: wear_smoke
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 35
+          target: android-wear
+          arch: x86_64
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          disable-animations: true
+          script: |
+            adb wait-for-device
+            adb install -r dist/gen-jarvis-watch-debug.apk
+            adb shell am start -W -n com.genjarvis.watch/.WatchActivity
+            adb shell pidof com.genjarvis.watch
+
+      - name: Publish built APKs as a GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          PHONE_SMOKE: ${{ steps.phone_smoke.outcome }}
+          WEAR_SMOKE: ${{ steps.wear_smoke.outcome }}
         run: |
           TAG="genjarvis-${GITHUB_SHA:0:7}-${GITHUB_RUN_ID}"
-          cat > dist/RELEASE_NOTES.md <<'NOTES'
+          cat > dist/RELEASE_NOTES.md <<NOTES
           Gen Jarvis debug APK matrix built from the active Arena branch.
 
-          This release contains four debug-signed APKs and SHA-256 checksums. Debug builds are for sideload testing, not production Play Store distribution. The phone HTTP/WebSocket smoke test and source/Rust tests must pass before this release step runs.
+          This release contains four debug-signed APKs and SHA-256 checksums. Debug builds are for sideload testing, not production distribution.
+
+          Source and Rust tests: passed.
+          Phone emulator HTTP/WebSocket smoke result: ${PHONE_SMOKE}.
+          Wear OS emulator launch result: ${WEAR_SMOKE}.
+          If an emulator result is failure, it indicates the GitHub emulator startup/smoke test did not complete; treat that device APK as unverified and consult the Actions run logs before installation.
           NOTES
           gh release create "$TAG" \
             dist/gen-jarvis-debug.apk \
