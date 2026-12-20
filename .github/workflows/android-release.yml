@@ -69,7 +69,34 @@ jobs:
           cargo test --manifest-path native/gentv-core/Cargo.toml
 
       - name: Build four debug APKs and checksums
-        run: scripts/build-apks.sh
+        run: |
+          mkdir -p dist
+          set -o pipefail
+          scripts/build-apks.sh 2>&1 | tee dist/build.log
+
+      - name: Summarize Android build failure
+        if: failure()
+        run: |
+          if [[ -s dist/build.log ]]; then
+            reason="$(grep -Ei '(^e: |error:|FAILURE:|Execution failed|Could not resolve|Unresolved reference|Compilation error|What went wrong)' dist/build.log | tail -n 15 | tr '\r\n' ' ' | cut -c1-1500)"
+            if [[ -z "$reason" ]]; then
+              reason="$(tail -n 15 dist/build.log | tr '\r\n' ' ' | cut -c1-1500)"
+            fi
+            reason="${reason:-Gradle build failed without captured output.}"
+            reason="${reason//'%'/'%25'}"
+            reason="${reason//$'\r'/'%0D'}"
+            reason="${reason//$'\n'/'%0A'}"
+            printf '::error title=Android build diagnostic::%s\n' "$reason"
+          fi
+
+      - name: Save Android build diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: genjarvis-build-diagnostics
+          path: dist/build.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Save built APK artifacts
         uses: actions/upload-artifact@v7
