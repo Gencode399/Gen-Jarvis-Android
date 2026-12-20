@@ -89,6 +89,7 @@ class ProjectContractTests(unittest.TestCase):
     def test_phone_smoke_checks_panel_markup_without_assuming_flat_html(self):
         smoke = (ROOT / "scripts/smoke-test-emulator.py").read_text()
         self.assertIn('b"GEN " in html and b"JARVIS" in html', smoke)
+        self.assertIn('"/api/local/pairing"', smoke)
         self.assertIn('"/api/pair"', smoke)
         self.assertIn('"/api/remote/motion"', smoke)
         self.assertIn("websocket_smoke(token)", smoke)

@@ -7,9 +7,7 @@ import json
 import os
 import socket
 import struct
-import subprocess
 import time
-import xml.etree.ElementTree as ET
 
 HOST = "127.0.0.1"
 FORWARDED_PORT = 18787
@@ -35,15 +33,13 @@ def request(method, path, body=None, token=None):
 
 
 def read_pairing_pin():
-    raw = subprocess.check_output(
-        ["adb", "exec-out", "run-as", "com.genjarvis.app", "cat", "shared_prefs/jarvis_pairing_v1.xml"],
-        timeout=8,
-    )
-    root = ET.fromstring(raw.decode("utf-8", errors="replace"))
-    for item in root.findall("string"):
-        if item.attrib.get("name") == "pair_pin" and item.text:
-            return item.text
-    raise RuntimeError("Phone PIN was not initialized by the app's local panel")
+    # The loopback-only route is safer and less brittle than reading app-private XML with run-as.
+    status, body, _ = request("GET", "/api/local/pairing")
+    data = json.loads(body)
+    pin = data.get("pin", "")
+    if status != 200 or not pin.isdigit() or len(pin) != 6:
+        raise RuntimeError(f"Phone pairing PIN was unavailable: HTTP {status}, {body!r}")
+    return pin
 
 
 def read_exact(sock, size):
