@@ -1,0 +1,13 @@
+.gradle/
+**/build/
+**/target/
+local.properties
+*.iml
+.idea/
+dist/
+site/*.apk
+tv/src/main/jniLibs/**/*.a
+.DS_Store
+
+__pycache__/
+*.py[cod]

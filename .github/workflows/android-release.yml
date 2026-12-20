@@ -1,0 +1,221 @@
+name: Android debug APK release
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - arena/46000923-gen-jarvis-android
+
+permissions:
+  contents: write
+
+concurrency:
+  group: genjarvis-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-test-release:
+    name: Build, emulator smoke test, and release APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout active branch
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Locate the runner's preinstalled Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK_ROOT/cmdline-tools" || { echo "Android command-line tools not found at $SDK_ROOT" >&2; exit 2; }
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          test -n "$SDKMANAGER" || { echo "sdkmanager not found" >&2; exit 2; }
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Install Android API 35, NDK, and CMake
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK path is not set}}"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Set up Rust for Android arm64
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          gradle-version: '8.9'
+
+      - name: Run source checks and Rust tests
+        run: |
+          scripts/test-source.sh
+          cargo test --manifest-path native/gentv-core/Cargo.toml
+
+      - name: Build four debug APKs and checksums
+        run: scripts/build-apks.sh
+
+      - name: Save built APK artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: genjarvis-debug-apks
+          path: |
+            dist/gen-jarvis-debug.apk
+            dist/gen-jarvis-watch-debug.apk
+            dist/gen-tvos27-debug.apk
+            dist/gen-jarvis-tablet-debug.apk
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Enable KVM for Android emulators
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle
+          ls -l /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
+      - name: Start emulator and smoke-test phone APIs
+        id: phone_smoke
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-boot-timeout: 900
+          disable-linux-hw-accel: false
+          working-directory: ${{ github.workspace }}
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
+          disable-animations: true
+          script: bash -x scripts/smoke-test-emulator.sh
+
+      - name: Start Wear OS emulator and verify watch launch
+        id: wear_smoke
+        continue-on-error: true
+        run: bash -x scripts/run-wear-emulator-smoke.sh
+
+      - name: Summarize failed phone emulator smoke
+        if: steps.phone_smoke.outcome != 'success'
+        run: |
+          mkdir -p dist
+          log=dist/phone-smoke.log
+          if [[ -s "$log" ]]; then
+            reason="$(grep -Ei 'RuntimeError:|AssertionError:|adb:|INSTALL_FAILED|FATAL EXCEPTION|AndroidRuntime|Local HTTP service|command not found|No such file|error:|failed' "$log" | tail -n 6 | tr '\r\n' ' ' | cut -c1-900)"
+            if [[ -z "$reason" ]]; then
+              reason="$(tail -n 10 "$log" | tr '\r\n' ' ' | cut -c1-900)"
+            fi
+            reason="${reason:-Phone emulator script exited without diagnostic output.}"
+          else
+            reason="Phone emulator action failed before the smoke script created its log."
+          fi
+          printf '%s\n' "$reason" > dist/phone-smoke-summary.txt
+          reason="${reason//'%'/'%25'}"
+          reason="${reason//$'\r'/'%0D'}"
+          reason="${reason//$'\n'/'%0A'}"
+          printf '::error title=Phone emulator diagnostic::%s\n' "$reason"
+
+      - name: Summarize failed Wear OS emulator boot
+        if: steps.wear_smoke.outcome != 'success'
+        run: |
+          mkdir -p dist
+          guest=/tmp/genjarvis-wear-guest-logcat.txt
+          smoke=dist/wear-smoke.log
+          launch=dist/wear-emulator-launch.log
+          if [[ -s "$guest" ]]; then
+            cp "$guest" dist/wear-guest-logcat.txt
+          fi
+          if [[ -s "$smoke" ]]; then
+            reason="$(grep -iE 'error|failed|timeout|not found|unauthorized|offline|exception|fatal' "$smoke" | tail -n 8 | tr '\r\n' ' ' | cut -c1-900)"
+            if [[ -z "$reason" ]]; then
+              reason="$(tail -n 12 "$smoke" | tr '\r\n' ' ' | cut -c1-900)"
+            fi
+          elif [[ -s "$guest" ]]; then
+            reason="$(grep -nE 'F DEBUG|F libc|FATAL EXCEPTION|AndroidRuntime|Abort message|backtrace:|signal [0-9]+' "$guest" | tail -n 8 | tr '\r\n' ' ' | cut -c1-900)"
+            reason="${reason:-Guest logcat had no matching fatal/crash records.}"
+          elif [[ -s "$launch" ]]; then
+            reason="$(grep -iE 'error|failed|unknown option|fatal|panic|unsupported' "$launch" | tail -n 8 | tr '\r\n' ' ' | cut -c1-900)"
+            reason="${reason:-No matching emulator error; inspect the saved Wear launch log.}"
+          else
+            reason="Wear OS smoke ended before creating any emulator or smoke diagnostics."
+          fi
+          reason="${reason:-Wear OS emulator smoke failed without diagnostic output.}"
+          printf '%s\n' "$reason" > dist/wear-smoke-summary.txt
+          reason="${reason//'%'/'%25'}"
+          reason="${reason//$'\r'/'%0D'}"
+          reason="${reason//$'\n'/'%0A'}"
+          printf '::error title=Wear OS emulator diagnostic::%s\n' "$reason"
+
+      - name: Require both emulator smoke tests to pass
+        if: always()
+        env:
+          PHONE_SMOKE: ${{ steps.phone_smoke.outcome }}
+          WEAR_SMOKE: ${{ steps.wear_smoke.outcome }}
+        run: |
+          mkdir -p dist
+          printf 'phone=%s\nwear-os=%s\n' "$PHONE_SMOKE" "$WEAR_SMOKE" > dist/emulator-results.txt
+          failed=0
+          for result in "phone:${PHONE_SMOKE}" "wear-os:${WEAR_SMOKE}"; do
+            name="${result%%:*}"
+            outcome="${result#*:}"
+            if [[ "$outcome" != success ]]; then
+              echo "Required $name emulator check did not pass (outcome=$outcome). No GitHub Release will be published." >&2
+              failed=1
+            else
+              echo "Required $name emulator check passed."
+            fi
+          done
+          exit "$failed"
+
+      - name: Save emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: genjarvis-emulator-diagnostics
+          path: |
+            dist/phone-smoke.log
+            dist/phone-smoke-summary.txt
+            dist/wear-smoke.log
+            dist/wear-guest-logcat.txt
+            dist/wear-emulator-launch.log
+            dist/wear-smoke-summary.txt
+            dist/emulator-results.txt
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Publish built APKs as a GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="genjarvis-${GITHUB_SHA:0:7}-${GITHUB_RUN_ID}"
+          cat > dist/RELEASE_NOTES.md <<'NOTES'
+          Gen Jarvis debug APK matrix built from the active Arena branch.
+
+          This release contains four debug-signed APKs and SHA-256 checksums. Source/Rust tests, the phone HTTP/WebSocket smoke checks, and the Wear OS emulator launch check all passed before publication. Debug builds are for sideload testing, not production distribution.
+          NOTES
+          gh release create "$TAG" \
+            dist/gen-jarvis-debug.apk \
+            dist/gen-jarvis-watch-debug.apk \
+            dist/gen-tvos27-debug.apk \
+            dist/gen-jarvis-tablet-debug.apk \
+            dist/SHA256SUMS.txt \
+            --title "Gen Jarvis debug $TAG" \
+            --notes-file dist/RELEASE_NOTES.md
