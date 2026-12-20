@@ -94,6 +94,10 @@ class TvHomeActivity : Activity() {
         hero.addView(heroSubtitle)
         content.addView(hero)
 
+        val iptvCard = card("GEN IPTV", "Canlı TV · Rehber · VOD · Yerel playlist", "◉", 0xffd6b15d.toInt()) {
+            startActivity(Intent(this, IptvActivity::class.java))
+        }.apply { layoutParams = LinearLayout.LayoutParams(dp(360), dp(106)).apply { bottomMargin = dp(12) } }
+        content.addView(iptvCard)
         val jarvisCard = card("GEN JARVIS", "Yerel asistana bağlan", "◇", 0xffb3893e.toInt()) {
             openJarvis()
         }.apply { layoutParams = LinearLayout.LayoutParams(dp(310), dp(106)).apply { bottomMargin = dp(18) } }

@@ -8,7 +8,7 @@
 |---|---|---:|---|
 | `app` | `com.genjarvis.app` | 26 / 35 | Telefon: ön plan sunucusu, WebView paneli, Android mikrofon/TTS köprüsü |
 | `watch` | `com.genjarvis.watch` | 30 / 35 | Wear OS: telefonla PIN eşleştirme, durum/komut, jiroskop + ivmeölçer ile yerel hareket gönderme |
-| `tv` | `com.gen.tvos27` | 26 / 35 | D-pad launcher, uygulama arama/açma, profil uygulama listeleri, ekran koruyucu, Jarvis bağlantı paneli |
+| `tv` | `com.gen.tvos27` | 26 / 35 | D-pad launcher, uygulama arama/açma, profil uygulama listeleri, ekran koruyucu, Jarvis bağlantı paneli ve GEN IPTV |
 | `tablet` | `com.genjarvis.tablet` | 26 / 35 | Eğitmen: telefonla eşleştirme ve yerel öğretme verisi kaydı |
 | `shared` | `com.genjarvis.core` | 26 | Yerel HTTP/WebSocket sunucusu, PIN/token, SQLite, komut ve hatırlatıcılar |
 | `native/gentv-core` | Rust crate | — | Arama sıralama/tema/odak hesapları, C ABI ve birim testleri |
@@ -56,6 +56,17 @@ Jarvis bağlantı kartı telefon URL'si ve PIN ile eşleşir; panel aynı telefo
 
 Ana ekrandan ekran koruyucu beş dakikalık hareketsizlikte uzay/yıldız çizimi ve saat gösterir. TV'nin gerçek sistem fare enjeksiyonu, Android Remote Service protokolü, tüm kontrol merkezi güç işlemleri ve Android TV cihazı üzerinde navigasyon bu kaynakta tamamlanmış değildir. `/remote/tv.html` yalnızca bu sayfanın içindeki hedefleri fare ile tıklar.
 
+### GEN IPTV
+
+`TvHomeActivity` içindeki GEN IPTV kartı, manifestte dışarıya açılmayan `IptvActivity`'yi başlatır. IPTV taslağı Android TV/D-pad için yerel hazırlanmış ekranlardan oluşur: ana sayfa, canlı kanal/grup listesi ve önizleme, XMLTV rehberi, playlist kaynaklı VOD listesi, kayıtlar, birleşik arama, playlist yönetimi, ayarlar, 2–4 panelli multiview ve oynatıcı OSD.
+
+- Yalnızca kullanıcının girdiği M3U/XMLTV URL'lerinden gelen içerik gösterilir; örnek kanal, program veya VOD verisi gömülü değildir. `docs/iptv-arayuz-arastirma.md` ürün araştırmasını ve özgün ekran/kumanda kararlarını içerir.
+- Playlist/EPG URL'leri Android Keystore anahtarıyla AES-GCM şifreli yerel kasada saklanır. Kaynak içeriği cihazda işlenir; URL'ler hiçbir Gen Jarvis bulut hizmetine gönderilmez. HTTP kullanıcısı için şifreli aktarım uyarısı gösterilir. Ağ erişimi için TV manifestinde `INTERNET` izni tanımlıdır.
+- Oynatma Android `VideoView`/`MediaPlayer`'a dayanır; codec, HLS, ses izi ve altyazı desteği cihaz/akışa bağlıdır. Kayıt yalnız doğrudan `.ts` akışında, uygulamanın özel depolamasına ve uygulama açıkken denenir. HLS kaydı, arka plan DVR, catch-up URL üretimi, zamanlanmış kayıt ve hatırlatıcı yoktur.
+- `IptvTvInputService`/`IptvTvInputBridge`, kullanıcının açık onayıyla kanal ve XMLTV metaverisini Android TV'nin yerel TV Provider'ına sunar; akış URL/başlıkları sağlayıcı kataloğuna yazılmaz, uygulama içi AES-GCM kataloğunda tutulur. Uyumlu sistem Live TV host'u kanalı tune ettiğinde input `MediaPlayer` ile stream'i açar. Senkron elle başlatılır; playlist düzenleme/silme eski dışa aktarımı temizler ve yeni veriyi tekrar göndermek için yeniden onay gerekir.
+- TV Input görünürlüğü üretici/host ve sistem izinlerine bağlıdır; sıradan uygulama sistem Google Live Channels APK'sını içermez, değiştirmez veya her TV'de kanal listeleme garantisi vermez. Kaynak incelemesi ve bu kararların sınırları `docs/live-channels-integration.md` dosyasındadır.
+- Multiview akış üst sınırı varsayılan olarak 1'dir; artırmak sağlayıcı abonelik limitini veya cihaz decoder kapasitesini doğrulamaz. Ürün/arayüz araştırması uygulama uyumluluğu testi değildir.
+
 ## Gerçekleşmeyen / tamamlanmamış gereksinimler
 
 - APK'ya gömülü 1.5B LLM, ONNX/sherpa STT/TTS modeli veya açık uyandırma kelimesi modeli **yok**. Kural motoru çalıştırılabilir kaynak olarak yazıldı; dil modeli cevapları üretemez. Öğretme verisi veritabanına yazılır ancak modele bağlanmaz.
@@ -91,7 +102,7 @@ Debug APK yolları derleme başarılı olunca `dist/` altında:
 - `dist/gen-tvos27-debug.apk`
 - `dist/gen-jarvis-tablet-debug.apk`
 
-Derleme komutları ve kopyalama script'i kaynak içindedir; bu depoda bu dosyalar şu anda yoktur. Bu nedenle APK boyutu/SHA-256 değeri veya cihaz açılış testi raporlanamaz.
+`scripts/build-apks.sh` dört debug APK'yı üretip `dist/` ve site indirme dosyalarına kopyalamak, ardından boyut/SHA-256 listesi yazmak için mevcuttur. Bu çalışma ortamında JDK, Gradle ve Android SDK/NDK bulunmadığından script çalıştırılamadı; `dist/gen-tvos27-debug.apk` ve checksum üretilmedi.
 
 ## Kaynak doğrulamaları
 
