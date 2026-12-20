@@ -78,15 +78,23 @@ jobs:
         if: failure()
         run: |
           if [[ -s dist/build.log ]]; then
-            reason="$(grep -Ei '(^e: |error:|FAILURE:|Execution failed|Could not resolve|Unresolved reference|Compilation error|What went wrong)' dist/build.log | tail -n 15 | tr '\r\n' ' ' | cut -c1-1500)"
-            if [[ -z "$reason" ]]; then
-              reason="$(tail -n 15 dist/build.log | tr '\r\n' ' ' | cut -c1-1500)"
+            diagnostics="$(grep -Ei '(^e: |^w: |error:|FAILURE:|Execution failed|Could not resolve|Unresolved reference|Compilation error|What went wrong)' dist/build.log | tail -n 30)"
+            if [[ -z "$diagnostics" ]]; then
+              diagnostics="$(tail -n 15 dist/build.log)"
             fi
-            reason="${reason:-Gradle build failed without captured output.}"
-            reason="${reason//'%'/'%25'}"
-            reason="${reason//$'\r'/'%0D'}"
-            reason="${reason//$'\n'/'%0A'}"
-            printf '::error title=Android build diagnostic::%s\n' "$reason"
+            diagnostics="${diagnostics:-Gradle build failed without captured output.}"
+            {
+              printf '%s\n' '### Android build failure diagnostics' '' '```text'
+              printf '%s\n' "$diagnostics"
+              printf '%s\n' '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            while IFS= read -r reason; do
+              [[ -n "$reason" ]] || continue
+              reason="${reason//'%'/'%25'}"
+              reason="${reason//$'\r'/'%0D'}"
+              reason="${reason//$'\n'/'%0A'}"
+              printf '::error title=Android build diagnostic::%s\n' "$reason"
+            done <<< "$diagnostics"
           fi
 
       - name: Save Android build diagnostics

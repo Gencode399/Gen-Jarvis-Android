@@ -26,7 +26,7 @@ internal object IptvTvInputBridge {
         val app = context.applicationContext
         val manager = app.getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager ?: return
         val expectedComponent = ComponentName(app, IptvTvInputService::class.java)
-        val input = manager.inputList.firstOrNull { info ->
+        val input = manager.tvInputList.firstOrNull { info ->
             val service = info.serviceInfo
             service.packageName == expectedComponent.packageName && service.name == expectedComponent.className
         } ?: return
@@ -64,7 +64,7 @@ internal object IptvTvInputBridge {
                 message = "Android TV Input Framework bu cihazda bulunamadı. Şifreli yerel katalog hazırlandı."
             )
         val expectedComponent = ComponentName(app, IptvTvInputService::class.java)
-        val input = manager.inputList.firstOrNull { info ->
+        val input = manager.tvInputList.firstOrNull { info ->
             val service = info.serviceInfo
             service.packageName == expectedComponent.packageName && service.name == expectedComponent.className
         } ?: return IptvTvInputSyncSummary(

@@ -142,7 +142,7 @@ class IptvActivity : Activity() {
             setPadding(dp(42), dp(22), dp(42), dp(34))
         }
         val scroll = ScrollView(this).apply { isFillViewport = true; isVerticalScrollBarEnabled = false }
-        scroll.addView(pageContent, ScrollView.LayoutParams(-1, -2))
+        scroll.addView(pageContent, FrameLayout.LayoutParams(-1, -2))
         shell.addView(buildHeader(), LinearLayout.LayoutParams(-1, -2))
         shell.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         when (page) {
