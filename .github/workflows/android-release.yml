@@ -97,23 +97,32 @@ jobs:
           disable-animations: true
           script: scripts/smoke-test-emulator.sh
 
+      - name: Enable KVM for Wear OS emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle
+          ls -l /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
       - name: Start Wear OS emulator and verify watch launch
         id: wear_smoke
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2.38.0
         with:
-          api-level: 34
+          api-level: 36
           target: android-wear-signed
           arch: x86_64
-          profile: wearos_small_round
+          profile: wearos_large_round
           emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          disable-linux-hw-accel: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -camera-front none
+          pre-emulator-launch-script: |
+            "$ANDROID_HOME/platform-tools/adb" start-server
+            test -s "$HOME/.android/adbkey.pub"
           disable-animations: true
-          script: |
-            adb wait-for-device
-            adb install -r dist/gen-jarvis-watch-debug.apk
-            adb shell am start -W -n com.genjarvis.watch/.WatchActivity
-            adb shell pidof com.genjarvis.watch
+          script: bash scripts/smoke-test-wear.sh
 
       - name: Require both emulator smoke tests to pass
         if: always()
@@ -121,6 +130,8 @@ jobs:
           PHONE_SMOKE: ${{ steps.phone_smoke.outcome }}
           WEAR_SMOKE: ${{ steps.wear_smoke.outcome }}
         run: |
+          mkdir -p dist
+          printf 'phone=%s\nwear-os=%s\n' "$PHONE_SMOKE" "$WEAR_SMOKE" > dist/emulator-results.txt
           failed=0
           for result in "phone:${PHONE_SMOKE}" "wear-os:${WEAR_SMOKE}"; do
             name="${result%%:*}"
@@ -133,6 +144,18 @@ jobs:
             fi
           done
           exit "$failed"
+
+      - name: Save emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: genjarvis-emulator-diagnostics
+          path: |
+            dist/phone-smoke.log
+            dist/wear-smoke.log
+            dist/emulator-results.txt
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Publish built APKs as a GitHub Release
         env:

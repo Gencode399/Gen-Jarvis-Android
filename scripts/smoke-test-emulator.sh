@@ -2,6 +2,10 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+mkdir -p dist
+LOG_FILE="$ROOT/dist/phone-smoke.log"
+: > "$LOG_FILE"
+exec > >(tee -a "$LOG_FILE") 2>&1
 adb wait-for-device
 adb install -r dist/gen-jarvis-debug.apk
 adb install -r dist/gen-tvos27-debug.apk

@@ -73,7 +73,12 @@ class ProjectContractTests(unittest.TestCase):
         self.assertIn('outcome="${result#*:}"', workflow)
         self.assertIn('[[ "$outcome" != success ]]', workflow)
         self.assertIn("target: android-wear-signed", workflow)
-        self.assertIn("profile: wearos_small_round", workflow)
+        self.assertIn("profile: wearos_large_round", workflow)
+        self.assertIn("pre-emulator-launch-script:", workflow)
+        self.assertIn("Save emulator diagnostics", workflow)
+        wear_smoke = (ROOT / "scripts/smoke-test-wear.sh").read_text()
+        self.assertIn("com.genjarvis.watch/.WatchActivity", wear_smoke)
+        self.assertIn("pidof com.genjarvis.watch", wear_smoke)
 
     def test_phone_smoke_checks_panel_markup_without_assuming_flat_html(self):
         smoke = (ROOT / "scripts/smoke-test-emulator.py").read_text()
